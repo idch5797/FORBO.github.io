@@ -21,6 +21,7 @@
     live: false,
     connecting: false,
     lastFetchOk: true,
+    apiUnavailable: false,
     loading: false,
     fatal: false,
     signature: '',
@@ -194,14 +195,27 @@
       return;
     }
 
-    els.modeText.textContent = 'Статичный снимок данных · для автообновления запустите «Запустить табло.cmd»';
+    if (isPublishedHost()) {
+      els.modeText.textContent = 'Опубликованная версия · данные из снимка data.js';
+      return;
+    }
+
+    if (state.apiUnavailable) {
+      els.modeText.textContent = 'Статичный снимок данных · локальное автообновление недоступно';
+      return;
+    }
+
+    els.modeText.textContent = 'Статичный снимок данных · обновление через «Обновить данные.cmd»';
   }
 
   function updateRefreshButton() {
     els.refreshBtn.classList.remove('is-loading');
-    if (location.protocol === 'http:' || location.protocol === 'https:') {
+    if (canUseLiveApi()) {
       els.refreshBtn.title = 'Обновить данные из таблицы';
       els.refreshBtn.setAttribute('aria-label', 'Обновить данные из таблицы');
+    } else if (isPublishedHost()) {
+      els.refreshBtn.title = 'Обновить страницу';
+      els.refreshBtn.setAttribute('aria-label', 'Обновить страницу');
     } else {
       els.refreshBtn.title = 'Перечитать данные (после «Обновить данные.cmd»)';
       els.refreshBtn.setAttribute('aria-label', 'Перечитать данные');
@@ -560,6 +574,20 @@
     return location.protocol === 'http:' || location.protocol === 'https:';
   }
 
+  function isLocalServerHost() {
+    if (!isHttp()) return false;
+    var host = location.hostname;
+    return host === 'localhost' || host === '127.0.0.1' || host === '::1' || host === '[::1]';
+  }
+
+  function isPublishedHost() {
+    return isHttp() && !isLocalServerHost();
+  }
+
+  function canUseLiveApi() {
+    return isLocalServerHost() && !state.apiUnavailable;
+  }
+
   function fetchLive(options) {
     options = options || {};
     if (state.loading) return Promise.resolve();
@@ -584,6 +612,7 @@
         }
         state.live = true;
         state.lastFetchOk = true;
+        state.apiUnavailable = false;
         state.connecting = false;
         applyData(data, { liveUpdate: !options.initial });
         updateRefreshButton();
@@ -591,6 +620,12 @@
       .catch(function () {
         state.lastFetchOk = false;
         state.connecting = false;
+        if (!state.live) {
+          // Локальный API не ответил (например, сайт открыт со статичного хостинга) —
+          // работаем как обычный статичный сайт и не повторяем запросы.
+          state.apiUnavailable = true;
+          updateRefreshButton();
+        }
         if (!state.meta) {
           showFatal('Не удалось загрузить данные', 'Проверьте, что окно «Табло» запущено, Excel доступен, а таблица не перемещена.');
         } else {
@@ -604,7 +639,7 @@
   }
 
   function handleRefreshClick() {
-    if (isHttp()) {
+    if (canUseLiveApi() || state.live) {
       fetchLive({ manual: true });
     } else {
       location.reload();
@@ -612,15 +647,15 @@
   }
 
   function startLivePolling() {
-    if (!isHttp()) return;
+    if (!isLocalServerHost()) return;
     fetchLive({ initial: true });
 
     setInterval(function () {
-      if (!document.hidden) fetchLive({ silent: true });
+      if (!document.hidden && !state.apiUnavailable) fetchLive({ silent: true });
     }, REFRESH_INTERVAL_MS);
 
     document.addEventListener('visibilitychange', function () {
-      if (!document.hidden) fetchLive({ silent: true });
+      if (!document.hidden && !state.apiUnavailable) fetchLive({ silent: true });
     });
   }
 

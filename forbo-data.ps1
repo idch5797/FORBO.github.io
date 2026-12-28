@@ -2,7 +2,9 @@
 # Книга не изменяется: скрипт только читает значения и цвет заливки.
 
 $script:ForboGreenBgr = 5296274  # #50D092 — зелёная заливка столбца K
-$script:ForboDefaultWorkbook = 'C:\Users\cheba\OneDrive\Рабочий стол\Smart\Заказы FORBO 2026.xlsx'
+# Путь относительно самого проекта: <папка сайта>\data\Заказы FORBO 2026.xlsx
+$script:ForboProjectRoot = $PSScriptRoot
+$script:ForboDefaultWorkbook = Join-Path $PSScriptRoot 'data\Заказы FORBO 2026.xlsx'
 
 function Convert-ForboText {
     param($Value)
